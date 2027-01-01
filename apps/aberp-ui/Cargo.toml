@@ -59,9 +59,9 @@ tauri-build = { workspace = true }
 # `cargo build --release` binary cannot reach its own embedded SPA at
 # runtime and falls back to `devUrl` (http://localhost:5173), which
 # requires Vite running in a parallel terminal — exactly the failure
-# Ervin worked around during the 2026-05-30 cutover. In debug builds,
-# Tauri uses devUrl regardless of this flag (HMR), so keeping
-# custom-protocol always-on costs nothing for the dev loop.
+# Ervin worked around during the 2026-05-30 cutover. Tauri 2 decides
+# dev vs embedded by this feature alone, so debug builds serve the
+# embedded `ui/dist` too, with no HMR; run/run_desktop.sh rebuilds it.
 tauri = { workspace = true, features = ["wry", "custom-protocol"] }
 
 # Binary boundary: anyhow per ADR-0021 Part A item 2 (same posture as

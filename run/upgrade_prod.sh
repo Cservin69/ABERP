@@ -74,13 +74,35 @@ set -euo pipefail
 # (the S399 Class-A false positive). The `( |$)` anchor stops the `aberp`
 # pattern from also swallowing `aberp-ui`'s command line, so the report is
 # exact (one line per real process).
+#
+# The prod window is launched by run_prod.sh's `cargo run`, which execs the
+# binary by RELATIVE path: its command line is "target/release/aberp-ui", so
+# the absolute pattern alone never saw an open window and the upgrade swapped
+# the build underneath it (2027-01-01). A relative match says nothing about
+# WHICH checkout it is, so its working directory decides. If that can't be
+# read, count it as ours: refusing is recoverable, swapping is not.
+release_pids() {
+  local repo_root="$1" proc="$2" real_root pid cwd
+  real_root="$(cd "$repo_root" 2>/dev/null && pwd -P)" || real_root="$repo_root"
+  {
+    pgrep -f "${repo_root}/target/release/${proc}"'( |$)' 2>/dev/null || true
+    for pid in $(pgrep -f '^(\./)?target/release/'"${proc}"'( |$)' 2>/dev/null || true); do
+      cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1 || true)"
+      if [[ -n "$cwd" && "$cwd" != "$real_root" && "$cwd" != "$repo_root" ]]; then
+        continue
+      fi
+      kill -0 "$pid" 2>/dev/null || continue   # exited while we looked
+      echo "$pid"
+    done
+  } | sort -un
+}
+
 running_prod_pids() {
   local repo_root="$1" proc pids out=""
   for proc in aberp-ui aberp; do
-    if pids="$(pgrep -f "${repo_root}/target/release/${proc}"'( |$)' 2>/dev/null)"; then
-      if [[ -n "$pids" ]]; then
-        out+="  ${proc}: $(echo "$pids" | tr '\n' ' ')\n"
-      fi
+    pids="$(release_pids "$repo_root" "$proc")"
+    if [[ -n "$pids" ]]; then
+      out+="  ${proc}: $(echo "$pids" | tr '\n' ' ')\n"
     fi
   done
   printf '%b' "$out"
@@ -256,8 +278,8 @@ ok "tenant directory + seller.toml present"
 
 # ---------- preflight 4: refuse if the prod binary is still running --------
 # Don't try to hot-swap a running binary. We match this checkout's RELEASE
-# binary by command line (`pgrep -f "$REPO_ROOT/target/release/<proc>"`),
-# NOT the bare process name — see running_prod_pids() above. The old
+# binary by command line (absolute, or relative with this checkout as its
+# working directory), NOT the bare process name — see release_pids() above. The old
 # `pgrep -x <name>` matched any checkout's aberp-ui/aberp, so a dev/test
 # session elsewhere produced a false "prod is running" refusal (S399/S400).
 #
@@ -276,7 +298,7 @@ restore_agent_on_failure() {
   fi
 }
 if aberp_agent_loaded; then
-  if pgrep -f "${REPO_ROOT}/target/release/aberp-ui"'( |$)' >/dev/null 2>&1; then
+  if [[ -n "$(release_pids "$REPO_ROOT" aberp-ui)" ]]; then
     die "the prod window is still open. Close it first (Ctrl-C in its terminal), then re-run this script.
 HU: Az éles ablak még nyitva van — zárd be (Ctrl-C), majd futtasd újra."
   fi

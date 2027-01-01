@@ -390,17 +390,23 @@ mod tests {
     /// connection per request. With a 16-deep accept queue a 20+-way burst
     /// over the bridge had requests refused before they reached the server
     /// ("Couldn't connect to server" at ~50 ms). Bind the real listener on
-    /// lo0, accept nothing, and open a burst of connections: every one must
+    /// loopback, accept nothing, and open a burst of connections: every one must
     /// complete the TCP handshake into the accept queue.
     #[test]
     fn listen_backlog_absorbs_a_parallel_burst_from_one_client() {
         const BURST: usize = 100;
         let cfg = RemoteListenerConfig {
             bind: "127.0.0.1:0".parse().unwrap(),
-            iface: "lo0".to_string(),
+            // The loopback interface is `lo` on Linux (CI), `lo0` on macOS.
+            iface: if cfg!(target_os = "linux") {
+                "lo"
+            } else {
+                "lo0"
+            }
+            .to_string(),
             peer: Ipv4Addr::new(127, 0, 0, 2),
         };
-        let listener = bind(&cfg).expect("bind on lo0");
+        let listener = bind(&cfg).expect("bind on loopback");
         let addr = listener.local_addr().unwrap();
         let handles: Vec<_> = (0..BURST)
             .map(|_| {
