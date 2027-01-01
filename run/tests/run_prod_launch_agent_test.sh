@@ -101,6 +101,7 @@ repo="$work/e2e"
 mkdir -p "$repo/run/lib" "$repo/apps/aberp-ui/ui" "$repo/target/release" "$work/home/.aberp/prod" "$work/home/.aberp/serve/prod"
 cp "${RUN_DIR}/run_prod.sh" "$repo/run/run_prod.sh"
 cp "$LIB" "$repo/run/lib/aberp_launch_agent.sh"
+cp "${RUN_DIR}/lib/aberp_version.sh" "$repo/run/lib/aberp_version.sh"
 printf '/target\n' > "$repo/.gitignore"
 (
   cd "$repo" || exit 1
@@ -111,7 +112,7 @@ printf 'fake aberp binary\n' > "$repo/target/release/aberp"
 printf 'ab%.0s' $(seq 1 32) > "$work/home/.aberp/serve/prod/loopback.fingerprint.sha256"
 cat > "$work/bin/npm" <<'EOF'
 #!/usr/bin/env bash
-echo "npm-reached" >&2
+echo "npm-reached version=${ABERP_BUILD_VERSION:-none}" >&2
 exit 1
 EOF
 chmod +x "$work/bin/npm"
@@ -140,8 +141,8 @@ fi
 
 rm -f "$work/agents/ch.aben.aberp.serve.plist"
 out="$(FAKE_LOADED=0 FAKE_HEALTH="" run_real)"; rc=$?
-if [[ "$out" != *"[attach]"* && "$out" != *"[agent]"* && "$out" == *"npm-reached"* ]]; then
-  pass "10 no agent: run_prod.sh behaves as before (no attach, no agent handling)"
+if [[ "$out" != *"[attach]"* && "$out" != *"[agent]"* && "$out" == *"npm-reached version=9.9"* ]]; then
+  pass "10 no agent: run_prod.sh behaves as before (no attach, no agent handling), building as 9.9"
 else
   fail "10 no agent: rc=$rc, output: $(printf '%s' "$out" | tail -3)"
 fi

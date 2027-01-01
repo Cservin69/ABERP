@@ -14,3 +14,6 @@ declare module "*?raw" {
   const source: string;
   export default source;
 }
+
+// Compiled in by `define` in vite.config.ts; read it via `lib/app-version.ts`.
+declare const __ABERP_VERSION__: string;

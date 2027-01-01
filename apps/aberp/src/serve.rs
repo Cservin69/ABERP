@@ -29,7 +29,7 @@
 //! # Routes
 //!
 //!   - `GET /health` — unauthenticated; returns
-//!     `{"ok":true,"binary_hash":"…","nav_xsd_version":"3.0"}`.
+//!     `{"ok":true,"binary_hash":"…","nav_xsd_version":"3.0",…}`.
 //!   - `GET /invoices?tenant=<id>` — authenticated; returns the list
 //!     of invoices in the tenant DB with their derived state per
 //!     ADR-0009 §2.
@@ -6148,6 +6148,10 @@ struct HealthResponse {
     ok: bool,
     binary_hash: String,
     nav_xsd_version: &'static str,
+    /// Release this binary was built as, e.g. `2.37.5`, from the launcher's
+    /// `ABERP_BUILD_VERSION` (run/lib/aberp_version.sh). `null` when the build
+    /// was not given one. The SPA compares it with its own.
+    version: Option<&'static str>,
     /// S165 — whether this backend binary was compiled with
     /// `--features production`. The SPA reads this to drop the `TEST-`
     /// prefix from the Tenant-Settings invoice-number live preview on a
@@ -6224,6 +6228,7 @@ async fn handle_health(State(state): State<AppState>) -> Response {
             ok: true,
             binary_hash: hex::encode(hash.as_bytes()),
             nav_xsd_version: aberp_nav_xsd_validator::NAV_XSD_VERSION,
+            version: option_env!("ABERP_BUILD_VERSION"),
             is_production_build: crate::build_profile::IS_PRODUCTION_BUILD,
             first_prod_launch_required: crate::first_launch::first_prod_launch_required(
                 state.tenant.as_str(),

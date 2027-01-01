@@ -374,13 +374,16 @@ reap_stale_orphan_writer() {
   return 1
 }
 
-# One checksum over everything the SPA bundle is built from plus the bundle
-# itself. Content, not timestamps: `npm install` rewrites package-lock.json on
+# One checksum over everything the SPA bundle is built from, including the
+# version text it shows (ui_version), plus the bundle itself. Content, not timestamps: `npm install` rewrites package-lock.json on
 # every launch, which would make the bundle look outdated each time.
 ui_bundle_checksum() {
-  (cd "$1" && find src static index.html package.json package-lock.json \
-    vite.config.ts svelte.config.js tsconfig.json dist/index.html \
-    -type f -exec shasum -a 256 {} + 2>/dev/null | LC_ALL=C sort | shasum -a 256)
+  (cd "$1" && {
+    echo "version ${ui_version:-}"
+    find src static index.html package.json package-lock.json \
+      vite.config.ts svelte.config.js tsconfig.json dist/index.html \
+      -type f -exec shasum -a 256 {} + 2>/dev/null | LC_ALL=C sort
+  } | shasum -a 256)
 }
 
 # True (0) unless the bundle is exactly the one recorded after the last build.
@@ -483,6 +486,11 @@ fi
 # skipped when nothing changed so an unchanged launch does not relink aberp-ui
 # (a relink can bring the keychain prompts back).
 readonly UI_DIR="${DESKTOP_DIR}/ui"
+# Only the screens get the version. Giving it to cargo too would relink the
+# backend, and bring its keychain prompts back, after every commit.
+# shellcheck source=lib/aberp_version.sh
+source "${REPO_ROOT}/run/lib/aberp_version.sh"
+ui_version="$(aberp_build_version "$REPO_ROOT" dev)"
 echo "[ui] npm install"
 (cd "$UI_DIR" && npm install --silent --no-audit --no-fund) \
   || { echo "[fail] npm install in ${UI_DIR} failed" >&2; exit 4; }
@@ -491,8 +499,8 @@ if [[ ! -x "${DESKTOP_DIR}/${TAURI_CLI_REL}" ]]; then
   exit 2
 fi
 if ui_bundle_stale "$UI_DIR"; then
-  echo "[ui] screens changed — npm run build"
-  (cd "$UI_DIR" && npm run build) \
+  echo "[ui] screens changed — npm run build (version: ${ui_version})"
+  (cd "$UI_DIR" && ABERP_BUILD_VERSION="$ui_version" npm run build) \
     || { echo "[fail] npm run build in ${UI_DIR} failed" >&2; exit 4; }
   if [[ ! -s "${UI_DIR}/dist/index.html" ]]; then
     echo "[fail] SPA build did not produce ${UI_DIR}/dist/index.html" >&2

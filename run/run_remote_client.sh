@@ -77,6 +77,14 @@ echo "  backend: ${remote_url} (Thunderbolt Bridge; DB lives there)" >&2
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
 
 cd "$REPO_ROOT"
+# Built into the screens; the top bar shows it, and the backend's if it differs.
+# shellcheck source=lib/aberp_version.sh
+source "${REPO_ROOT}/run/lib/aberp_version.sh"
+version_mode="dev"
+[[ "$tenant" == "prod" ]] && version_mode=""
+ABERP_BUILD_VERSION="$(aberp_build_version "$REPO_ROOT" "$version_mode")"
+export ABERP_BUILD_VERSION
+echo "[build] version ${ABERP_BUILD_VERSION}" >&2
 readonly UI_DIR="${REPO_ROOT}/apps/aberp-ui/ui"
 (cd "$UI_DIR" && npm install --silent) || { echo "[fail] npm install in $UI_DIR failed" >&2; exit 4; }
 (cd "$UI_DIR" && npm run build) || { echo "[fail] npm run build in $UI_DIR failed" >&2; exit 4; }

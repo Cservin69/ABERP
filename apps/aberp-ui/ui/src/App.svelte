@@ -59,6 +59,7 @@
     subscribeRoute,
     type AppRoute,
   } from "./lib/router";
+  import { APP_VERSION, differingBackendVersion } from "./lib/app-version";
   import FirstProdLaunchModal from "./routes/FirstProdLaunchModal.svelte";
   import { shouldShowFirstProdLaunchModal } from "./lib/first-prod-launch";
   // ADR-0110 D7 — the durability-loss alarm. Its state is BACKEND-owned (see
@@ -524,6 +525,9 @@
   // false on dev/test builds (the backend reports false there).
   let firstProdLaunchRequired = $derived(shouldShowFirstProdLaunchModal(healthInfo));
 
+  // Non-null when the backend was built as another version than these screens.
+  let otherBackendVersion = $derived(differingBackendVersion(healthInfo));
+
   // ADR-0110 D7 — the sticky durability-loss alert, straight off the /health
   // poll (every 10 s, and once on every mount, which is how it comes back
   // after a reload). Nothing here is derived from local state: the backend is
@@ -694,6 +698,18 @@
         <span class="label">backend boot failed</span>
       </div>
     {/if}
+    <!-- Outside the boot-state branches: the version matters most when
+         something did not start. -->
+    <span class="app-version">
+      ABERP {APP_VERSION}
+      {#if otherBackendVersion !== null}
+        <span
+          class="app-version__mismatch"
+          title="This window and the backend are different versions. Upgrade the older one and reopen the window."
+          >≠ backend {otherBackendVersion}</span
+        >
+      {/if}
+    </span>
   </header>
 
   {#if viewMode === "ready"}
@@ -1195,6 +1211,16 @@
     gap: var(--space-2);
     font-size: var(--type-size-sm);
     color: var(--color-text-secondary);
+  }
+
+  .app-version {
+    font-size: var(--type-size-sm);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .app-version__mismatch {
+    color: var(--color-signal-negative);
   }
 
   .dot {
