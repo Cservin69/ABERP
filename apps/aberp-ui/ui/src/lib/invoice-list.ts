@@ -260,7 +260,21 @@ export function compareInvoices<R extends InvoiceSortRow>(
   }
   const cmp = rawCompare(a, b, key);
   if (cmp !== 0) return dir === "asc" ? cmp : -cmp;
+  if (key === "issue_date") {
+    // Several invoices often share an issue date. Order them by number
+    // in the same direction as the date, so "newest first" also means
+    // "highest number first" within a day.
+    const byNumber = compareNumber(a, b);
+    if (byNumber !== 0) return dir === "asc" ? byNumber : -byNumber;
+  }
   return invoiceIdTiebreak(a, b);
+}
+
+/** Fiscal year, then sequence number. The sequence restarts every year,
+ * so the bare sequence number is only meaningful within one year. */
+function compareNumber<R extends InvoiceSortRow>(a: R, b: R): number {
+  if (a.fiscal_year !== b.fiscal_year) return a.fiscal_year - b.fiscal_year;
+  return a.sequence_number - b.sequence_number;
 }
 
 /** PR-94 / session-114 — invoice_id tiebreaker. Ascending regardless
@@ -334,15 +348,16 @@ function rawCompare<R extends InvoiceSortRow>(
       if (a.invoice_id < b.invoice_id) return -1;
       if (a.invoice_id > b.invoice_id) return 1;
       return 0;
-    case "invoice_number": {
+    case "invoice_number":
+    case "series_number": {
       // Natural order on the composed `YYYY-NNNNNN`: fiscal_year
       // first, then sequence_number. Lexicographic compare on the
       // composed string would also work because both halves are
       // zero-padded fixed-width, but the tuple compare is the
       // load-bearing contract (a future change to either width would
       // silently break the string form).
-      if (a.fiscal_year !== b.fiscal_year) return a.fiscal_year - b.fiscal_year;
-      return a.sequence_number - b.sequence_number;
+      // `series_number` shares it: 2027/1 must not sort next to 2026/1.
+      return compareNumber(a, b);
     }
     case "partner": {
       // Locale-aware compare on the trimmed name for operator-natural
@@ -354,8 +369,6 @@ function rawCompare<R extends InvoiceSortRow>(
       // returned non-null only when BOTH sides have a normalised name.
       return (an as string).localeCompare(bn as string);
     }
-    case "series_number":
-      return a.sequence_number - b.sequence_number;
     case "fiscal_year":
       return a.fiscal_year - b.fiscal_year;
     case "state":

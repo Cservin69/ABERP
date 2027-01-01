@@ -487,6 +487,30 @@ describe("compareInvoices — series_number column", () => {
   });
 });
 
+describe("compareInvoices — sequence restarting at the new year", () => {
+  // Input is deliberately shuffled; ids do not follow the expected order.
+  const acrossYears = () => [
+    row({ invoice_id: "A", fiscal_year: 2026, sequence_number: 1, issue_date: "2026-01-10" }),
+    row({ invoice_id: "B", fiscal_year: 2027, sequence_number: 1, issue_date: "2027-01-01" }),
+    row({ invoice_id: "C", fiscal_year: 2026, sequence_number: 76, issue_date: "2026-12-31" }),
+    row({ invoice_id: "D", fiscal_year: 2027, sequence_number: 2, issue_date: "2027-01-01" }),
+    row({ invoice_id: "E", fiscal_year: 2026, sequence_number: 75, issue_date: "2026-12-31" }),
+  ];
+  const numbers = (rows: InvoiceSortRow[]) =>
+    rows.map((r) => `${r.fiscal_year}/${r.sequence_number}`);
+  const newestFirst = ["2027/2", "2027/1", "2026/76", "2026/75", "2026/1"];
+
+  it.each(["issue_date", "series_number"] as const)(
+    "%s keeps the years apart and orders numbers within a day",
+    (key) => {
+      const desc = acrossYears().sort((a, b) => compareInvoices(a, b, key, "desc"));
+      expect(numbers(desc)).toEqual(newestFirst);
+      const asc = acrossYears().sort((a, b) => compareInvoices(a, b, key, "asc"));
+      expect(numbers(asc)).toEqual([...newestFirst].reverse());
+    },
+  );
+});
+
 describe("compareInvoices — fiscal_year column", () => {
   it("sorts ascending then descending numerically", () => {
     const rows = [

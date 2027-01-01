@@ -58,8 +58,12 @@ const LEGAL_HYGIENE_FACETS: readonly OutgoingHygieneFacet[] = [
   "no_partner",
 ];
 
+/** Version of the persisted sort default. Blobs without it predate the
+ * issue-date default; see `migrateLegacySort`. */
+const SORT_DEFAULT_VERSION = 2;
+
 /** Persisted shape. `sort.key === null` is the lifecycle-natural
- * fallback the Svelte component already documents as the default;
+ * order the operator gets by clicking a header a third time;
  * persisting `null` is legal so an operator who three-cycle-resets
  * a sort retains the reset across reload (CLAUDE.md rule 12 — the
  * persisted view matches what they saw last). */
@@ -68,11 +72,13 @@ export interface InvoiceListPrefs {
   filter: InvoiceFilterSpec;
 }
 
-/** Default prefs: no sort + open filter. Returned by `loadInvoiceListPrefs`
+/** Default prefs: issue date newest first + open filter. The invoice
+ * sequence restarts every fiscal year, so the issue date is the order
+ * that stays correct across years. Returned by `loadInvoiceListPrefs`
  * when nothing is persisted yet, or when the persisted blob is
  * malformed / contains unknown vocab. */
 export const DEFAULT_INVOICE_LIST_PREFS: InvoiceListPrefs = {
-  sort: { key: null, dir: "asc" },
+  sort: { key: "issue_date", dir: "desc" },
   filter: { ...EMPTY_FILTER },
 };
 
@@ -123,7 +129,10 @@ export function saveInvoiceListPrefs(
 ): void {
   if (storage === null) return;
   try {
-    storage.setItem(INVOICE_LIST_PREFS_KEY, JSON.stringify(prefs));
+    storage.setItem(
+      INVOICE_LIST_PREFS_KEY,
+      JSON.stringify({ ...prefs, sort_default_version: SORT_DEFAULT_VERSION }),
+    );
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn("aberp: failed to persist invoice list prefs", e);
@@ -145,9 +154,24 @@ function validatePrefs(parsed: unknown): InvoiceListPrefs {
   if (parsed === null || typeof parsed !== "object") return cloneDefault();
   const obj = parsed as Record<string, unknown>;
   return {
-    sort: validateSort(obj.sort),
+    sort:
+      obj.sort_default_version === SORT_DEFAULT_VERSION
+        ? validateSort(obj.sort)
+        : migrateLegacySort(validateSort(obj.sort)),
     filter: validateFilter(obj.filter),
   };
+}
+
+/** One-time move to the issue-date default. The list saves its prefs on
+ * mount, so every existing install has a stored sort and would never see
+ * a new default. A stored "no sort" (the old default) or `series_number`
+ * sort becomes the new default; any other column the operator picked is
+ * kept. Blobs saved from now on carry the version and are left alone. */
+function migrateLegacySort(sort: InvoiceListPrefs["sort"]): InvoiceListPrefs["sort"] {
+  if (sort.key === null || sort.key === "series_number") {
+    return { ...DEFAULT_INVOICE_LIST_PREFS.sort };
+  }
+  return sort;
 }
 
 function validateSort(raw: unknown): InvoiceListPrefs["sort"] {
@@ -162,8 +186,8 @@ function validateSort(raw: unknown): InvoiceListPrefs["sort"] {
   if (typeof obj.key === "string" && LEGAL_SORT_KEYS.includes(obj.key as SortKey)) {
     return { key: obj.key as SortKey, dir };
   }
-  // Unknown / missing key — fall back to the lifecycle-natural
-  // default. The dir is discarded with the key (an "asc on nothing"
+  // Unknown / missing key — fall back to the default
+  // sort. The dir is discarded with the key (an "asc on nothing"
   // is meaningless; the next sort click sets both fresh).
   return { ...DEFAULT_INVOICE_LIST_PREFS.sort };
 }

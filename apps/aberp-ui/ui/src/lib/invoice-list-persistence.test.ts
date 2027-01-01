@@ -143,6 +143,55 @@ describe("invoice-list-persistence — round trip", () => {
   });
 });
 
+describe("invoice-list-persistence — issue-date default", () => {
+  const legacy = (sort: unknown) =>
+    makeStorage({
+      [INVOICE_LIST_PREFS_KEY]: JSON.stringify({
+        sort,
+        filter: { needle: "ACME", state: "All", currency: "EUR", row_kind: "Own" },
+      }),
+    });
+
+  it("defaults to issue date, newest first", () => {
+    expect(loadInvoiceListPrefs(makeStorage()).sort).toEqual({
+      key: "issue_date",
+      dir: "desc",
+    });
+  });
+
+  it.each([
+    { key: "series_number", dir: "desc" },
+    { key: "series_number", dir: "asc" },
+    { key: null, dir: "asc" },
+  ])("moves a pre-existing saved sort %o to the new default, keeping filters", (sort) => {
+    const loaded = loadInvoiceListPrefs(legacy(sort));
+    expect(loaded.sort).toEqual({ key: "issue_date", dir: "desc" });
+    expect(loaded.filter).toEqual({
+      needle: "ACME",
+      state: "All",
+      currency: "EUR",
+      row_kind: "Own",
+    });
+  });
+
+  it("keeps another column saved before the change", () => {
+    expect(loadInvoiceListPrefs(legacy({ key: "total", dir: "desc" })).sort).toEqual({
+      key: "total",
+      dir: "desc",
+    });
+  });
+
+  it("keeps a series_number sort chosen after the change", () => {
+    const storage = makeStorage();
+    const prefs: InvoiceListPrefs = {
+      sort: { key: "series_number", dir: "desc" },
+      filter: { needle: "", state: "All", currency: "All", row_kind: "All" },
+    };
+    saveInvoiceListPrefs(prefs, storage);
+    expect(loadInvoiceListPrefs(storage)).toEqual(prefs);
+  });
+});
+
 describe("invoice-list-persistence — closed-vocab discipline", () => {
   it("discards an unknown sort key (renamed column) and falls back", () => {
     const storage = makeStorage({
@@ -152,7 +201,7 @@ describe("invoice-list-persistence — closed-vocab discipline", () => {
       }),
     });
     const loaded = loadInvoiceListPrefs(storage);
-    expect(loaded.sort).toEqual({ key: null, dir: "asc" });
+    expect(loaded.sort).toEqual({ key: "issue_date", dir: "desc" });
   });
 
   it("discards an unknown sort direction and falls back to asc", () => {
