@@ -74,53 +74,6 @@ impl Default for IdempotencyKey {
     }
 }
 
-#[cfg(test)]
-mod idempotency_key_tests {
-    use super::*;
-
-    /// Round-trip: every key built by `new()` must survive
-    /// `to_canonical_string` followed by `from_canonical_string`. If
-    /// this test ever fails, the on-disk format has drifted and
-    /// audit-ledger rows from prior versions become unreadable.
-    #[test]
-    fn canonical_string_round_trip() {
-        for _ in 0..32 {
-            let original = IdempotencyKey::new();
-            let s = original.to_canonical_string();
-            assert!(
-                s.starts_with("idem_"),
-                "canonical string must carry the `idem_` prefix per ADR-0005"
-            );
-            assert_eq!(s.len(), 5 + 26, "prefix + 26-char ULID");
-            let parsed =
-                IdempotencyKey::from_canonical_string(&s).expect("round-trip parse must succeed");
-            assert_eq!(parsed, original);
-        }
-    }
-
-    #[test]
-    fn from_canonical_string_rejects_missing_prefix() {
-        let key = IdempotencyKey::new();
-        let bare_ulid = key.0.to_string();
-        assert!(
-            IdempotencyKey::from_canonical_string(&bare_ulid).is_none(),
-            "bare ULID without prefix must be rejected (no silent parse)"
-        );
-    }
-
-    #[test]
-    fn from_canonical_string_rejects_malformed_ulid() {
-        assert!(
-            IdempotencyKey::from_canonical_string("idem_not-a-real-ulid").is_none(),
-            "prefix-present-but-body-garbage must be rejected"
-        );
-        assert!(
-            IdempotencyKey::from_canonical_string("idem_").is_none(),
-            "prefix-only string must be rejected"
-        );
-    }
-}
-
 /// Caller-supplied data for issuing an invoice. The command does NOT
 /// carry `issue_date`, `invoice_id`, `sequence_number`, or `fiscal_year`
 /// — those are decided by the allocator using the injected clock per
@@ -284,4 +237,51 @@ where
             reservation,
         },
     })
+}
+
+#[cfg(test)]
+mod idempotency_key_tests {
+    use super::*;
+
+    /// Round-trip: every key built by `new()` must survive
+    /// `to_canonical_string` followed by `from_canonical_string`. If
+    /// this test ever fails, the on-disk format has drifted and
+    /// audit-ledger rows from prior versions become unreadable.
+    #[test]
+    fn canonical_string_round_trip() {
+        for _ in 0..32 {
+            let original = IdempotencyKey::new();
+            let s = original.to_canonical_string();
+            assert!(
+                s.starts_with("idem_"),
+                "canonical string must carry the `idem_` prefix per ADR-0005"
+            );
+            assert_eq!(s.len(), 5 + 26, "prefix + 26-char ULID");
+            let parsed =
+                IdempotencyKey::from_canonical_string(&s).expect("round-trip parse must succeed");
+            assert_eq!(parsed, original);
+        }
+    }
+
+    #[test]
+    fn from_canonical_string_rejects_missing_prefix() {
+        let key = IdempotencyKey::new();
+        let bare_ulid = key.0.to_string();
+        assert!(
+            IdempotencyKey::from_canonical_string(&bare_ulid).is_none(),
+            "bare ULID without prefix must be rejected (no silent parse)"
+        );
+    }
+
+    #[test]
+    fn from_canonical_string_rejects_malformed_ulid() {
+        assert!(
+            IdempotencyKey::from_canonical_string("idem_not-a-real-ulid").is_none(),
+            "prefix-present-but-body-garbage must be rejected"
+        );
+        assert!(
+            IdempotencyKey::from_canonical_string("idem_").is_none(),
+            "prefix-only string must be rejected"
+        );
+    }
 }

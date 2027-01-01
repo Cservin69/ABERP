@@ -1486,3 +1486,22 @@ any `Cargo.toml` changes.
   and MNB replies; newer versions report `&amp;`-style references as a separate
   `Event::GeneralRef`, so text readers must be reworked or names get truncated),
   lopdf 0.34 → 0.42+ (draws the invoice PDF), keyring 2 → 3+ (stored secrets).
+
+## Addendum — Toolchain bump 1.99.1 → 1.101.0 (2027-01-01, owner Ervin)
+
+**Status:** Proposed; takes effect when the pull request carrying it is merged.
+
+**Decision.** The owner asked for the latest stable Rust: `rustc 1.101.0 (4fe83d837 2026-12-22)`.
+The pin stays **exact**, in its own labelled commit. `rust-version` (MSRV floor) is unchanged, and
+this commit does not touch `Cargo.lock`.
+
+**Code changes.** One clippy lint newly fires (`items_after_test_module`, 2 sites). The test modules
+in `apps/aberp/src/audit_payloads.rs` and `modules/billing/src/app/issue_invoice.rs` move to the end
+of their files. Lines are only moved, none is edited.
+
+**Durability re-check (ADR-0110).** In the compiled 1.101.0 `aarch64-apple-darwin` standard library,
+`File::sync_all` still calls `fcntl` with `w1 = 0x33` (51 = `F_FULLFSYNC`), and the library does not
+import `_fsync`. The "pinned 1.97.0 stdlib" wording in code comments still holds.
+
+**Operator impact.** Each Mac that builds ABERP needs 1.101.0. rustup keeps toolchains side by side,
+so releases pinned to 1.99.1 still build with 1.99.1.
