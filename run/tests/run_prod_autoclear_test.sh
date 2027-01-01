@@ -58,6 +58,7 @@ make_repo() {
   cp "$RUN_PROD" "${r}/run/run_prod.sh"
   # ADR-0111 addendum 2 — run_prod.sh sources the LaunchAgent helper.
   cp "${SCRIPT_DIR}/../lib/aberp_launch_agent.sh" "${r}/run/lib/aberp_launch_agent.sh"
+  cp "${SCRIPT_DIR}/../lib/aberp_version.sh" "${r}/run/lib/aberp_version.sh"
   (
     cd "$r" || exit 1
     git init -q .
