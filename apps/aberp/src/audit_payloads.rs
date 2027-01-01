@@ -3039,6 +3039,644 @@ impl EmailOutboxEntryAuditPayload {
 // Tests — round-trip every payload through serde_json
 // ──────────────────────────────────────────────────────────────────────
 
+// ──────────────────────────────────────────────────────────────────────
+// S426 / ADR-0082 — snapshot.* DB-snapshot operation payloads.
+//
+// App-layer JSON only (seq / timestamp / SHA-256 / counts / paths); never
+// NAV XML bytes. Each carries the data the operator UI + audit screen need
+// to render the event without re-reading the snapshot store.
+// ──────────────────────────────────────────────────────────────────────
+
+/// Payload for [`aberp_audit_ledger::EventKind::SnapshotCreated`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SnapshotCreatedPayload {
+    pub seq: u64,
+    /// RFC-3339 UTC timestamp the snapshot was taken.
+    pub created_at: String,
+    pub source_db_sha256: String,
+    pub byte_size: u64,
+    pub invoice_count: i64,
+    pub audit_count: i64,
+    pub chain_len: u64,
+    pub store_dir: String,
+}
+
+impl SnapshotCreatedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::SnapshotValidationFailed`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SnapshotValidationFailedPayload {
+    pub seq: u64,
+    pub created_at: String,
+    pub error: String,
+}
+
+impl SnapshotValidationFailedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::SnapshotRestored`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SnapshotRestoredPayload {
+    pub seq: u64,
+    pub snapshot_dir: String,
+    pub target: String,
+    pub restored_at: String,
+}
+
+impl SnapshotRestoredPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::SnapshotPruned`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SnapshotPrunedPayload {
+    pub pruned_seqs: Vec<u64>,
+    pub retained_count: usize,
+    pub ran_at: String,
+}
+
+impl SnapshotPrunedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// S427 — quoting_machines master data + capacity-aware lead-time.
+// `mes.*` (machine CRUD) + `quote.*` (lead-time) family payloads. App-
+// layer JSON only, never NAV XML bytes.
+// ──────────────────────────────────────────────────────────────────────
+
+/// Payload for [`aberp_audit_ledger::EventKind::MachineCreated`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MachineCreatedPayload {
+    pub machine_id: String,
+    pub name: String,
+    /// `quoting_machines.family` storage string (e.g. `3-axis-mill`).
+    pub family: String,
+    pub daily_hours_avail: f64,
+    pub buffer_pct: f64,
+}
+
+impl MachineCreatedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::MachineEdited`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MachineEditedPayload {
+    pub machine_id: String,
+    pub name: String,
+    pub family: String,
+    pub daily_hours_avail: f64,
+    pub buffer_pct: f64,
+    pub enabled: bool,
+}
+
+impl MachineEditedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::MachineArchived`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MachineArchivedPayload {
+    pub machine_id: String,
+    pub archived_at: String,
+}
+
+impl MachineArchivedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteLeadTimeOverridden`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct QuoteLeadTimeOverriddenPayload {
+    pub quote_id: String,
+    /// The engine-computed lead-time the operator is overriding, if one
+    /// had been computed (NULL pre-pricing).
+    pub computed_days: Option<u32>,
+    /// The operator's chosen value. `None` clears a prior override and
+    /// reverts to the computed value.
+    pub override_days: Option<u32>,
+}
+
+impl QuoteLeadTimeOverriddenPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuotingMachinesEmptyFallback`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuotingMachinesEmptyFallbackPayload {
+    pub fallback_daily_hours: f64,
+    pub fallback_buffer_pct: f64,
+    /// RFC-3339 UTC timestamp the fallback was first hit this server run.
+    pub observed_at: String,
+}
+
+impl QuotingMachinesEmptyFallbackPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+// ── S428 — customer-type margin profiles ────────────────────────────────
+// App-layer JSON payloads only (never NAV XML bytes). Partner customer_type
+// change is the single audited partner mutation (carries pricing weight);
+// margin-profile CRUD + per-quote margin events round out the family.
+
+/// Payload for [`aberp_audit_ledger::EventKind::PartnerCustomerTypeChanged`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PartnerCustomerTypeChangedPayload {
+    pub partner_id: String,
+    /// Previous customer-type db-string (e.g. "unset").
+    pub old_customer_type: String,
+    /// New customer-type db-string.
+    pub new_customer_type: String,
+}
+
+impl PartnerCustomerTypeChangedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::MarginProfileCreated`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MarginProfileCreatedPayload {
+    pub profile_id: String,
+    pub name: String,
+    pub customer_type: String,
+    pub gross_margin_pct: f64,
+    pub min_margin_pct: f64,
+}
+
+impl MarginProfileCreatedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::MarginProfileEdited`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MarginProfileEditedPayload {
+    pub profile_id: String,
+    pub name: String,
+    pub customer_type: String,
+    pub gross_margin_pct: f64,
+    pub min_margin_pct: f64,
+    pub enabled: bool,
+}
+
+impl MarginProfileEditedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::MarginProfileArchived`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MarginProfileArchivedPayload {
+    pub profile_id: String,
+    pub archived_at: String,
+}
+
+impl MarginProfileArchivedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteMarginBelowFloor`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteMarginBelowFloorPayload {
+    pub quote_id: String,
+    /// Realized margin as a fraction of total price (margin / total_price).
+    pub realized_margin_pct: f64,
+    /// The effective floor that was violated (profile or global min margin).
+    pub floor_pct: f64,
+}
+
+impl QuoteMarginBelowFloorPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteUsingGlobalMargin`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteUsingGlobalMarginPayload {
+    pub quote_id: String,
+    /// The global default margin (profit_margin_base) that was applied.
+    pub global_margin_base: f64,
+}
+
+impl QuoteUsingGlobalMarginPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteMarginOverridden`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteMarginOverriddenPayload {
+    pub quote_id: String,
+    /// The operator's chosen margin (profit_margin_base). `None` clears a
+    /// prior override and reverts to the profile/global default.
+    pub override_margin_pct: Option<f64>,
+}
+
+impl QuoteMarginOverriddenPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteMarginFloorOverridden`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteMarginFloorOverriddenPayload {
+    pub quote_id: String,
+    /// The below-floor margin the operator chose to proceed with.
+    pub override_margin_pct: f64,
+    /// The floor that was knowingly breached.
+    pub floor_pct: f64,
+    /// The operator's free-text justification (the confirmation reason).
+    pub reason: String,
+}
+
+impl QuoteMarginFloorOverriddenPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationSampleRecorded`].
+///
+/// S429 — written when a WO linked to an auto-quote Completed with a recorded
+/// actual machining time. The `estimated_minutes` is the engine's PRE-coefficient
+/// base projection (total over the batch) for the routed family; the ratio
+/// `actual / estimated` is the empirical coefficient the trimmed mean averages.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteCalibrationSampleRecordedPayload {
+    pub sample_id: String,
+    pub quote_id: String,
+    pub work_order_id: String,
+    /// Machine-family db-string (`MachineFamily::as_db_str`).
+    pub machine_family: String,
+    pub estimated_minutes: f64,
+    pub actual_minutes: f64,
+}
+
+impl QuoteCalibrationSampleRecordedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationSampleSkipped`].
+///
+/// S429 — a WO linked to an auto-quote Completed but had no recorded actual
+/// machining time (no MES signal), so no sample could be emitted.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteCalibrationSampleSkippedPayload {
+    pub quote_id: String,
+    pub work_order_id: String,
+    pub reason: String,
+}
+
+impl QuoteCalibrationSampleSkippedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationApplied`].
+///
+/// S429 — emitted at quote-create when a calibration coefficient set scaled the
+/// engine's per-family estimated minutes. `coefficient_set_hash` makes the
+/// pricing reproducible (which coefficients were in force).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteCalibrationAppliedPayload {
+    pub quote_id: String,
+    /// Routed machine-family db-string the coefficient applied to.
+    pub machine_family: String,
+    pub coefficient: f64,
+    pub coefficient_set_hash: String,
+}
+
+impl QuoteCalibrationAppliedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationCoefficientShifted`].
+///
+/// S429 — a newly recorded sample changed a family's computed coefficient
+/// (the loop learned). Carries the family and the previous vs new coefficient.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct QuoteCalibrationCoefficientShiftedPayload {
+    /// Machine-family db-string (`MachineFamily::as_db_str`).
+    pub machine_family: String,
+    pub previous_coefficient: f64,
+    pub new_coefficient: f64,
+}
+
+impl QuoteCalibrationCoefficientShiftedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+// S431 — Approved Vendor List (AVL) CRUD + screening + PO-gate.
+// `supplier.*` family payloads. App-layer JSON only, never NAV XML bytes.
+// `vendor_id` is the `avl_<ULID>` AVL row; `partner_id` is the referenced
+// partner — both carried so the audit screen can subject-match either.
+// ──────────────────────────────────────────────────────────────────────
+
+/// Payload for [`aberp_audit_ledger::EventKind::AvlVendorAdded`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AvlVendorAddedPayload {
+    pub vendor_id: String,
+    pub partner_id: String,
+    /// `ApprovedStatus` storage token.
+    pub approved_status: String,
+    /// `ApprovalCategory` storage tokens.
+    pub approval_categories: Vec<String>,
+    pub reviewer_login: String,
+}
+
+impl AvlVendorAddedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::AvlVendorStatusChanged`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AvlVendorStatusChangedPayload {
+    pub vendor_id: String,
+    pub partner_id: String,
+    /// Previous `ApprovedStatus` storage token.
+    pub old_status: String,
+    /// New `ApprovedStatus` storage token.
+    pub new_status: String,
+    pub reviewer_login: String,
+}
+
+impl AvlVendorStatusChangedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::AvlVendorRevoked`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AvlVendorRevokedPayload {
+    pub vendor_id: String,
+    pub partner_id: String,
+    pub revoked_reason: String,
+    pub reviewer_login: String,
+}
+
+impl AvlVendorRevokedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::AvlScreeningOverdue`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AvlScreeningOverduePayload {
+    pub vendor_id: String,
+    pub partner_id: String,
+    /// The lapsed RFC-3339 `approved_until_utc` deadline.
+    pub approved_until_utc: String,
+    /// The boot-scan stamp (RFC-3339 UTC).
+    pub decision_time_utc: String,
+}
+
+impl AvlScreeningOverduePayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::PoBlockedByVendorStatus`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PoBlockedByVendorStatusPayload {
+    pub vendor_id: String,
+    pub partner_id: String,
+    /// The blocking `ApprovedStatus` storage token (`suspended` / `revoked`).
+    pub vendor_status: String,
+    /// RFC-3339 UTC stamp of the refused PO attempt.
+    pub attempted_at_utc: String,
+}
+
+impl PoBlockedByVendorStatusPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// Payload for [`aberp_audit_ledger::EventKind::SupplierExportScreened`] as
+/// fired by the S431 "Screen vendor" action.
+///
+/// NOTE (rule 7 — surfaced, not blended): the S361 doc-comment described a
+/// `{partner_id, screening_result: clear/hit/inconclusive, screening_source,
+/// …}` shape for this never-fired kind. S431 is the first firing site and the
+/// brief pins a different, AVL-screening-action vocab: `categories_screened` +
+/// `screening_result` from [`aberp_compliance::avl::AvlScreeningResult`]
+/// (`pass`/`conditional`/`fail`/`skipped_no_integration`). The payload is
+/// untyped (`serde_json`) at the ledger, so the kind is reused; this struct is
+/// the canonical shape the firing site writes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupplierExportScreenedPayload {
+    pub vendor_id: String,
+    pub partner_id: String,
+    /// `ApprovalCategory` storage tokens that were screened.
+    pub categories_screened: Vec<String>,
+    /// `AvlScreeningResult` storage token.
+    pub screening_result: String,
+    pub reviewer_login: String,
+    /// RFC-3339 UTC decision stamp.
+    pub decision_time_utc: String,
+}
+
+impl SupplierExportScreenedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantCreated`].
+/// Written into the NEW tenant's ledger.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantCreatedPayload {
+    pub slug: String,
+    pub display_name: String,
+    /// RFC-3339 UTC creation stamp (mirrors the registry row).
+    pub created_at: String,
+    pub creator_login: String,
+}
+
+impl TenantCreatedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S433 — payload for
+/// [`aberp_audit_ledger::EventKind::TenantSwitchRequested`]. Written into
+/// the currently-running tenant's ledger when the operator clicks Switch.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantSwitchRequestedPayload {
+    pub from_slug: String,
+    pub to_slug: String,
+    pub operator_login: String,
+}
+
+impl TenantSwitchRequestedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantSwitched`].
+/// Written into the NEW tenant's ledger on the boot that consumed the
+/// `next_tenant` hint.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantSwitchedPayload {
+    pub from_slug: String,
+    pub to_slug: String,
+}
+
+impl TenantSwitchedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantArchived`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantArchivedPayload {
+    pub slug: String,
+    pub operator_login: String,
+}
+
+impl TenantArchivedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantRestored`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantRestoredPayload {
+    pub slug: String,
+    pub operator_login: String,
+}
+
+impl TenantRestoredPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantDemoSeeded`].
+/// Written into the bundled demo tenant's own ledger on fresh install.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantDemoSeededPayload {
+    pub slug: String,
+    pub display_name: String,
+}
+
+impl TenantDemoSeededPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S434 — payload for [`aberp_audit_ledger::EventKind::TenantNavToggled`].
+/// Records an operator flipping the per-tenant NAV-synchron toggle.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantNavToggledPayload {
+    pub slug: String,
+    pub old_enabled: bool,
+    pub new_enabled: bool,
+    pub operator_login: String,
+}
+
+impl TenantNavToggledPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S434 — payload for
+/// [`aberp_audit_ledger::EventKind::TenantSellerSetupOptional`]. Fired at
+/// boot when a NAV-disabled tenant comes up Ready without the §169
+/// seller-identity gate.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantSellerSetupOptionalPayload {
+    pub slug: String,
+}
+
+impl TenantSellerSetupOptionalPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S434 — payload for
+/// [`aberp_audit_ledger::EventKind::TenantSellerRegionConfigured`]. Fired
+/// once on seller-info save; records which tax-number validator ran.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TenantSellerRegionConfiguredPayload {
+    pub country_code: String,
+    pub nav_enabled: bool,
+    pub operator_login: String,
+}
+
+impl TenantSellerRegionConfiguredPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
+/// S434 — payload for
+/// [`aberp_audit_ledger::EventKind::InvoiceLocalOnlyEmitted`]. Fired once
+/// per invoice issued under a NAV-disabled tenant (stored local-only,
+/// never submitted to NAV).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InvoiceLocalOnlyEmittedPayload {
+    pub invoice_id: String,
+    pub operator_login: String,
+}
+
+impl InvoiceLocalOnlyEmittedPayload {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5595,643 +6233,5 @@ mod tests {
         };
         let v: serde_json::Value = serde_json::from_slice(&pruned.to_bytes()).unwrap();
         assert_eq!(v["retained_count"], 24);
-    }
-}
-
-// ──────────────────────────────────────────────────────────────────────
-// S426 / ADR-0082 — snapshot.* DB-snapshot operation payloads.
-//
-// App-layer JSON only (seq / timestamp / SHA-256 / counts / paths); never
-// NAV XML bytes. Each carries the data the operator UI + audit screen need
-// to render the event without re-reading the snapshot store.
-// ──────────────────────────────────────────────────────────────────────
-
-/// Payload for [`aberp_audit_ledger::EventKind::SnapshotCreated`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SnapshotCreatedPayload {
-    pub seq: u64,
-    /// RFC-3339 UTC timestamp the snapshot was taken.
-    pub created_at: String,
-    pub source_db_sha256: String,
-    pub byte_size: u64,
-    pub invoice_count: i64,
-    pub audit_count: i64,
-    pub chain_len: u64,
-    pub store_dir: String,
-}
-
-impl SnapshotCreatedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::SnapshotValidationFailed`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SnapshotValidationFailedPayload {
-    pub seq: u64,
-    pub created_at: String,
-    pub error: String,
-}
-
-impl SnapshotValidationFailedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::SnapshotRestored`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SnapshotRestoredPayload {
-    pub seq: u64,
-    pub snapshot_dir: String,
-    pub target: String,
-    pub restored_at: String,
-}
-
-impl SnapshotRestoredPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::SnapshotPruned`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SnapshotPrunedPayload {
-    pub pruned_seqs: Vec<u64>,
-    pub retained_count: usize,
-    pub ran_at: String,
-}
-
-impl SnapshotPrunedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-// ──────────────────────────────────────────────────────────────────────
-// S427 — quoting_machines master data + capacity-aware lead-time.
-// `mes.*` (machine CRUD) + `quote.*` (lead-time) family payloads. App-
-// layer JSON only, never NAV XML bytes.
-// ──────────────────────────────────────────────────────────────────────
-
-/// Payload for [`aberp_audit_ledger::EventKind::MachineCreated`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MachineCreatedPayload {
-    pub machine_id: String,
-    pub name: String,
-    /// `quoting_machines.family` storage string (e.g. `3-axis-mill`).
-    pub family: String,
-    pub daily_hours_avail: f64,
-    pub buffer_pct: f64,
-}
-
-impl MachineCreatedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::MachineEdited`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MachineEditedPayload {
-    pub machine_id: String,
-    pub name: String,
-    pub family: String,
-    pub daily_hours_avail: f64,
-    pub buffer_pct: f64,
-    pub enabled: bool,
-}
-
-impl MachineEditedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::MachineArchived`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct MachineArchivedPayload {
-    pub machine_id: String,
-    pub archived_at: String,
-}
-
-impl MachineArchivedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteLeadTimeOverridden`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct QuoteLeadTimeOverriddenPayload {
-    pub quote_id: String,
-    /// The engine-computed lead-time the operator is overriding, if one
-    /// had been computed (NULL pre-pricing).
-    pub computed_days: Option<u32>,
-    /// The operator's chosen value. `None` clears a prior override and
-    /// reverts to the computed value.
-    pub override_days: Option<u32>,
-}
-
-impl QuoteLeadTimeOverriddenPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuotingMachinesEmptyFallback`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuotingMachinesEmptyFallbackPayload {
-    pub fallback_daily_hours: f64,
-    pub fallback_buffer_pct: f64,
-    /// RFC-3339 UTC timestamp the fallback was first hit this server run.
-    pub observed_at: String,
-}
-
-impl QuotingMachinesEmptyFallbackPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-// ── S428 — customer-type margin profiles ────────────────────────────────
-// App-layer JSON payloads only (never NAV XML bytes). Partner customer_type
-// change is the single audited partner mutation (carries pricing weight);
-// margin-profile CRUD + per-quote margin events round out the family.
-
-/// Payload for [`aberp_audit_ledger::EventKind::PartnerCustomerTypeChanged`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PartnerCustomerTypeChangedPayload {
-    pub partner_id: String,
-    /// Previous customer-type db-string (e.g. "unset").
-    pub old_customer_type: String,
-    /// New customer-type db-string.
-    pub new_customer_type: String,
-}
-
-impl PartnerCustomerTypeChangedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::MarginProfileCreated`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MarginProfileCreatedPayload {
-    pub profile_id: String,
-    pub name: String,
-    pub customer_type: String,
-    pub gross_margin_pct: f64,
-    pub min_margin_pct: f64,
-}
-
-impl MarginProfileCreatedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::MarginProfileEdited`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MarginProfileEditedPayload {
-    pub profile_id: String,
-    pub name: String,
-    pub customer_type: String,
-    pub gross_margin_pct: f64,
-    pub min_margin_pct: f64,
-    pub enabled: bool,
-}
-
-impl MarginProfileEditedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::MarginProfileArchived`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct MarginProfileArchivedPayload {
-    pub profile_id: String,
-    pub archived_at: String,
-}
-
-impl MarginProfileArchivedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteMarginBelowFloor`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteMarginBelowFloorPayload {
-    pub quote_id: String,
-    /// Realized margin as a fraction of total price (margin / total_price).
-    pub realized_margin_pct: f64,
-    /// The effective floor that was violated (profile or global min margin).
-    pub floor_pct: f64,
-}
-
-impl QuoteMarginBelowFloorPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteUsingGlobalMargin`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteUsingGlobalMarginPayload {
-    pub quote_id: String,
-    /// The global default margin (profit_margin_base) that was applied.
-    pub global_margin_base: f64,
-}
-
-impl QuoteUsingGlobalMarginPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteMarginOverridden`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteMarginOverriddenPayload {
-    pub quote_id: String,
-    /// The operator's chosen margin (profit_margin_base). `None` clears a
-    /// prior override and reverts to the profile/global default.
-    pub override_margin_pct: Option<f64>,
-}
-
-impl QuoteMarginOverriddenPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteMarginFloorOverridden`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteMarginFloorOverriddenPayload {
-    pub quote_id: String,
-    /// The below-floor margin the operator chose to proceed with.
-    pub override_margin_pct: f64,
-    /// The floor that was knowingly breached.
-    pub floor_pct: f64,
-    /// The operator's free-text justification (the confirmation reason).
-    pub reason: String,
-}
-
-impl QuoteMarginFloorOverriddenPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationSampleRecorded`].
-///
-/// S429 — written when a WO linked to an auto-quote Completed with a recorded
-/// actual machining time. The `estimated_minutes` is the engine's PRE-coefficient
-/// base projection (total over the batch) for the routed family; the ratio
-/// `actual / estimated` is the empirical coefficient the trimmed mean averages.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteCalibrationSampleRecordedPayload {
-    pub sample_id: String,
-    pub quote_id: String,
-    pub work_order_id: String,
-    /// Machine-family db-string (`MachineFamily::as_db_str`).
-    pub machine_family: String,
-    pub estimated_minutes: f64,
-    pub actual_minutes: f64,
-}
-
-impl QuoteCalibrationSampleRecordedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationSampleSkipped`].
-///
-/// S429 — a WO linked to an auto-quote Completed but had no recorded actual
-/// machining time (no MES signal), so no sample could be emitted.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteCalibrationSampleSkippedPayload {
-    pub quote_id: String,
-    pub work_order_id: String,
-    pub reason: String,
-}
-
-impl QuoteCalibrationSampleSkippedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationApplied`].
-///
-/// S429 — emitted at quote-create when a calibration coefficient set scaled the
-/// engine's per-family estimated minutes. `coefficient_set_hash` makes the
-/// pricing reproducible (which coefficients were in force).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteCalibrationAppliedPayload {
-    pub quote_id: String,
-    /// Routed machine-family db-string the coefficient applied to.
-    pub machine_family: String,
-    pub coefficient: f64,
-    pub coefficient_set_hash: String,
-}
-
-impl QuoteCalibrationAppliedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::QuoteCalibrationCoefficientShifted`].
-///
-/// S429 — a newly recorded sample changed a family's computed coefficient
-/// (the loop learned). Carries the family and the previous vs new coefficient.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct QuoteCalibrationCoefficientShiftedPayload {
-    /// Machine-family db-string (`MachineFamily::as_db_str`).
-    pub machine_family: String,
-    pub previous_coefficient: f64,
-    pub new_coefficient: f64,
-}
-
-impl QuoteCalibrationCoefficientShiftedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-// ──────────────────────────────────────────────────────────────────────
-// S431 — Approved Vendor List (AVL) CRUD + screening + PO-gate.
-// `supplier.*` family payloads. App-layer JSON only, never NAV XML bytes.
-// `vendor_id` is the `avl_<ULID>` AVL row; `partner_id` is the referenced
-// partner — both carried so the audit screen can subject-match either.
-// ──────────────────────────────────────────────────────────────────────
-
-/// Payload for [`aberp_audit_ledger::EventKind::AvlVendorAdded`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct AvlVendorAddedPayload {
-    pub vendor_id: String,
-    pub partner_id: String,
-    /// `ApprovedStatus` storage token.
-    pub approved_status: String,
-    /// `ApprovalCategory` storage tokens.
-    pub approval_categories: Vec<String>,
-    pub reviewer_login: String,
-}
-
-impl AvlVendorAddedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::AvlVendorStatusChanged`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct AvlVendorStatusChangedPayload {
-    pub vendor_id: String,
-    pub partner_id: String,
-    /// Previous `ApprovedStatus` storage token.
-    pub old_status: String,
-    /// New `ApprovedStatus` storage token.
-    pub new_status: String,
-    pub reviewer_login: String,
-}
-
-impl AvlVendorStatusChangedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::AvlVendorRevoked`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct AvlVendorRevokedPayload {
-    pub vendor_id: String,
-    pub partner_id: String,
-    pub revoked_reason: String,
-    pub reviewer_login: String,
-}
-
-impl AvlVendorRevokedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::AvlScreeningOverdue`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct AvlScreeningOverduePayload {
-    pub vendor_id: String,
-    pub partner_id: String,
-    /// The lapsed RFC-3339 `approved_until_utc` deadline.
-    pub approved_until_utc: String,
-    /// The boot-scan stamp (RFC-3339 UTC).
-    pub decision_time_utc: String,
-}
-
-impl AvlScreeningOverduePayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::PoBlockedByVendorStatus`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PoBlockedByVendorStatusPayload {
-    pub vendor_id: String,
-    pub partner_id: String,
-    /// The blocking `ApprovedStatus` storage token (`suspended` / `revoked`).
-    pub vendor_status: String,
-    /// RFC-3339 UTC stamp of the refused PO attempt.
-    pub attempted_at_utc: String,
-}
-
-impl PoBlockedByVendorStatusPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// Payload for [`aberp_audit_ledger::EventKind::SupplierExportScreened`] as
-/// fired by the S431 "Screen vendor" action.
-///
-/// NOTE (rule 7 — surfaced, not blended): the S361 doc-comment described a
-/// `{partner_id, screening_result: clear/hit/inconclusive, screening_source,
-/// …}` shape for this never-fired kind. S431 is the first firing site and the
-/// brief pins a different, AVL-screening-action vocab: `categories_screened` +
-/// `screening_result` from [`aberp_compliance::avl::AvlScreeningResult`]
-/// (`pass`/`conditional`/`fail`/`skipped_no_integration`). The payload is
-/// untyped (`serde_json`) at the ledger, so the kind is reused; this struct is
-/// the canonical shape the firing site writes.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SupplierExportScreenedPayload {
-    pub vendor_id: String,
-    pub partner_id: String,
-    /// `ApprovalCategory` storage tokens that were screened.
-    pub categories_screened: Vec<String>,
-    /// `AvlScreeningResult` storage token.
-    pub screening_result: String,
-    pub reviewer_login: String,
-    /// RFC-3339 UTC decision stamp.
-    pub decision_time_utc: String,
-}
-
-impl SupplierExportScreenedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantCreated`].
-/// Written into the NEW tenant's ledger.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantCreatedPayload {
-    pub slug: String,
-    pub display_name: String,
-    /// RFC-3339 UTC creation stamp (mirrors the registry row).
-    pub created_at: String,
-    pub creator_login: String,
-}
-
-impl TenantCreatedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S433 — payload for
-/// [`aberp_audit_ledger::EventKind::TenantSwitchRequested`]. Written into
-/// the currently-running tenant's ledger when the operator clicks Switch.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantSwitchRequestedPayload {
-    pub from_slug: String,
-    pub to_slug: String,
-    pub operator_login: String,
-}
-
-impl TenantSwitchRequestedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantSwitched`].
-/// Written into the NEW tenant's ledger on the boot that consumed the
-/// `next_tenant` hint.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantSwitchedPayload {
-    pub from_slug: String,
-    pub to_slug: String,
-}
-
-impl TenantSwitchedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantArchived`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantArchivedPayload {
-    pub slug: String,
-    pub operator_login: String,
-}
-
-impl TenantArchivedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantRestored`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantRestoredPayload {
-    pub slug: String,
-    pub operator_login: String,
-}
-
-impl TenantRestoredPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S433 — payload for [`aberp_audit_ledger::EventKind::TenantDemoSeeded`].
-/// Written into the bundled demo tenant's own ledger on fresh install.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantDemoSeededPayload {
-    pub slug: String,
-    pub display_name: String,
-}
-
-impl TenantDemoSeededPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S434 — payload for [`aberp_audit_ledger::EventKind::TenantNavToggled`].
-/// Records an operator flipping the per-tenant NAV-synchron toggle.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantNavToggledPayload {
-    pub slug: String,
-    pub old_enabled: bool,
-    pub new_enabled: bool,
-    pub operator_login: String,
-}
-
-impl TenantNavToggledPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S434 — payload for
-/// [`aberp_audit_ledger::EventKind::TenantSellerSetupOptional`]. Fired at
-/// boot when a NAV-disabled tenant comes up Ready without the §169
-/// seller-identity gate.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantSellerSetupOptionalPayload {
-    pub slug: String,
-}
-
-impl TenantSellerSetupOptionalPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S434 — payload for
-/// [`aberp_audit_ledger::EventKind::TenantSellerRegionConfigured`]. Fired
-/// once on seller-info save; records which tax-number validator ran.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TenantSellerRegionConfiguredPayload {
-    pub country_code: String,
-    pub nav_enabled: bool,
-    pub operator_login: String,
-}
-
-impl TenantSellerRegionConfiguredPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
-    }
-}
-
-/// S434 — payload for
-/// [`aberp_audit_ledger::EventKind::InvoiceLocalOnlyEmitted`]. Fired once
-/// per invoice issued under a NAV-disabled tenant (stored local-only,
-/// never submitted to NAV).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct InvoiceLocalOnlyEmittedPayload {
-    pub invoice_id: String,
-    pub operator_login: String,
-}
-
-impl InvoiceLocalOnlyEmittedPayload {
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("JSON serialization of audit payload cannot fail")
     }
 }

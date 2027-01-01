@@ -767,6 +767,25 @@ pub fn binary_hash_for_audit() -> Result<BinaryHash> {
 mod tests {
     use super::*;
 
+    /// RUSTSEC-2026-0561 regression pin. An attachment is attacker-supplied
+    /// text on the storefront outbox path; lettre 0.11.22 with email-encoding
+    /// 0.4.1 sent it unencoded, so a bare-LF `.` line could end the message
+    /// early and smuggle SMTP commands. This pins the attachment encoding, so
+    /// moving either crate back to an affected version fails here.
+    #[test]
+    fn attachment_with_bare_lf_dot_line_is_not_sent_raw() {
+        let part = Attachment::new("note.txt".to_string()).body(
+            b"hello\n.\nMAIL FROM:<evil@example.com>\n".to_vec(),
+            ContentType::parse("application/octet-stream").unwrap(),
+        );
+        let wire = part.formatted();
+        assert!(
+            !wire.windows(3).any(|w| w == b"\n.\n"),
+            "bare-LF dot line reached the wire: {}",
+            String::from_utf8_lossy(&wire)
+        );
+    }
+
     #[test]
     fn sanitize_invoice_number_rejects_path_traversal() {
         assert_eq!(
