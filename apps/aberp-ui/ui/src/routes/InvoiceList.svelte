@@ -146,7 +146,7 @@
   // `localStorage` so a reload restores the operator's last view.
   // `loadInvoiceListPrefs` returns the default blob on every failure
   // path (key absent, malformed JSON, unknown vocab from a future
-  // schema), so the legacy "open filter + lifecycle-natural sort"
+  // schema), so the "open filter + issue date, newest first"
   // posture is the safe fallback in every case.
   const initialPrefs = loadInvoiceListPrefs();
 
