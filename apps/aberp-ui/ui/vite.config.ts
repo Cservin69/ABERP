@@ -8,6 +8,11 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,
+  // The launchers pass the release or commit (run/lib/aberp_version.sh); a
+  // plain `npm run build` has none.
+  define: {
+    __ABERP_VERSION__: JSON.stringify(process.env.ABERP_BUILD_VERSION || "dev"),
+  },
   // PR-188 / session 188 — operator-supplied SPA branding lives at
   // `static/aberp-logo.png` and is served at the SPA root
   // (`/aberp-logo.png`). We override Vite's default `public/` to

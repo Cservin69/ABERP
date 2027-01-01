@@ -44,6 +44,7 @@ settle; touch "$UI/package-lock.json"; check "npm install only touched the lockf
 settle; echo a2 >"$UI/src/lib/a.ts"; check "a source file was edited" stale
 settle; rm "$UI/src/lib/b.ts"; check "a source file was deleted" stale
 settle; echo '{"x":1}' >"$UI/package-lock.json"; check "a dependency changed" stale
+ui_version="dev aaaaaaa"; settle; ui_version="dev bbbbbbb"; check "another commit is checked out" stale
 settle; echo other >"$UI/dist/index.html"; check "the bundle came from another build" stale
 settle; rm "$UI/node_modules/.aberp-ui-bundle.sha256"; check "a bundle nobody recorded" stale
 

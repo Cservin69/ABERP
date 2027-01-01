@@ -320,6 +320,13 @@ esac
 # window. The SPA build below + custom-protocol feature on the tauri
 # dep (apps/aberp-ui/Cargo.toml) together make the release binary
 # self-contained (no Vite needed).
+# Built into the screens and the backend; the top bar shows it.
+# shellcheck source=lib/aberp_version.sh
+source "${REPO_ROOT}/run/lib/aberp_version.sh"
+ABERP_BUILD_VERSION="$(aberp_build_version "$REPO_ROOT")"
+export ABERP_BUILD_VERSION
+echo "${c_dim}[build] version ${ABERP_BUILD_VERSION}${c_rst}" >&2
+
 readonly UI_DIR="${REPO_ROOT}/apps/aberp-ui/ui"
 readonly UI_DIST="${UI_DIR}/dist"
 

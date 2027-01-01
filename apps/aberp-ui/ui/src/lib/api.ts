@@ -446,6 +446,9 @@ export interface HealthResponse {
   ok: boolean;
   binary_hash: string;
   nav_xsd_version: string;
+  /** Release the backend was built as ("2.37.5"). `null` when the build was not
+   * given one (dev), `undefined` from a backend older than this field. */
+  version?: string | null;
   /** S165 — `true` when the backend was compiled `--features
    * production`. Drives the Tenant-Settings invoice-number preview's
    * `TEST-` prefix (shown on dev/test builds, dropped on production). */
