@@ -18,6 +18,8 @@
 #   1. a dev-checkout process (target/debug) does NOT trip the check
 #   2. a prod-checkout RELEASE process (target/release) DOES trip it
 #   3. the report is exact — aberp-ui's pid is not also listed under "aberp:"
+#   4. a window launched by RELATIVE path, as `cargo run` does, trips it for its
+#      own checkout and not for another one
 #
 # Exit 0 = all pass; non-zero = failure (CI/operator gate).
 
@@ -51,6 +53,7 @@ cleanup() {
   [[ -n "${PID_PROD_UI:-}" ]] && kill "$PID_PROD_UI" 2>/dev/null
   [[ -n "${PID_PROD_CLI:-}" ]] && kill "$PID_PROD_CLI" 2>/dev/null
   [[ -n "${PID_DEV_UI:-}" ]] && kill "$PID_DEV_UI" 2>/dev/null
+  [[ -n "${PID_REL_UI:-}" ]] && kill "$PID_REL_UI" 2>/dev/null
   wait 2>/dev/null
   rm -rf "$TMP"
 }
@@ -147,6 +150,26 @@ if echo "$out" | grep -qw "$PID_DEV_UI"; then
   fail "dev pid ${PID_DEV_UI} leaked into the prod report"
 else
   pass "dev pid stays excluded while prod processes run"
+fi
+
+# ---------- scenario 3: window launched by relative path (`cargo run`) -------
+kill "$PID_PROD_UI" "$PID_PROD_CLI" 2>/dev/null
+wait "$PID_PROD_UI" "$PID_PROD_CLI" 2>/dev/null
+OTHER_ROOT="${TMP}/otherco"
+mkdir -p "${OTHER_ROOT}/target/release"
+(cd "$PROD_ROOT" && exec target/release/aberp-ui) &
+PID_REL_UI=$!
+sleep 0.5
+
+if running_prod_pids "$PROD_ROOT" | grep -E '^ *aberp-ui:' | grep -qw "$PID_REL_UI"; then
+  pass "a window launched by relative path trips the check"
+else
+  fail "relative-path window pid ${PID_REL_UI} was missed — the upgrade would swap under it"
+fi
+if [[ -z "$(running_prod_pids "$OTHER_ROOT")" ]]; then
+  pass "a relative-path window from another checkout does NOT trip the check"
+else
+  fail "relative-path window of another checkout tripped the check"
 fi
 
 # ---------- result ----------------------------------------------------------

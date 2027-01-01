@@ -5,7 +5,13 @@
 # Launches the ABERP desktop app (Tauri 2 + Svelte) via `tauri dev`.
 # This is the canonical Tauri 2 dev-loop shape: tauri-CLI spawns Vite
 # (via tauri.conf.json's `beforeDevCommand`) AND runs the Rust shell,
-# all in one process group, with hot-reload for the SPA.
+# all in one process group.
+#
+# The window shows the PREBUILT screens in apps/aberp-ui/ui/dist, not Vite's:
+# the tauri dep always carries `custom-protocol` (see apps/aberp-ui/Cargo.toml),
+# which makes the shell serve the embedded bundle. This script therefore
+# rebuilds the bundle whenever its sources changed; an edit made while the app
+# is open shows up after a restart.
 #
 # Why `tauri dev` (and NOT plain `cargo run`):
 #   The Tauri webview loads the URL set by `tauri.conf.json.build.devUrl`
@@ -82,8 +88,8 @@
 #        - runs `cargo run --no-default-features --bin aberp-ui` (a
 #          true no-op rebuild since we pre-built twice with matching
 #          flags; execs the linker-signed binary unmodified)
-#        - the Tauri webview loads `devUrl` (http://localhost:5173)
-#          and the SPA mounts with hot-reload enabled.
+#        - the window loads the embedded bundle, NOT `devUrl`; see the
+#          note at the top.
 #   7. Puts the whole thing in one process group; Ctrl-C in this
 #      terminal sends SIGTERM to the group so Vite, cargo, and the
 #      aberp-ui binary all shut down gracefully. The SIGTERM lets
@@ -368,6 +374,27 @@ reap_stale_orphan_writer() {
   return 1
 }
 
+# One checksum over everything the SPA bundle is built from plus the bundle
+# itself. Content, not timestamps: `npm install` rewrites package-lock.json on
+# every launch, which would make the bundle look outdated each time.
+ui_bundle_checksum() {
+  (cd "$1" && find src static index.html package.json package-lock.json \
+    vite.config.ts svelte.config.js tsconfig.json dist/index.html \
+    -type f -exec shasum -a 256 {} + 2>/dev/null | LC_ALL=C sort | shasum -a 256)
+}
+
+# True (0) unless the bundle is exactly the one recorded after the last build.
+# The record lives in node_modules (gitignored, and not embedded like dist/).
+ui_bundle_stale() {
+  local stamp="$1/node_modules/.aberp-ui-bundle.sha256"
+  [[ -s "$1/dist/index.html" && -s "$stamp" ]] || return 0
+  [[ "$(ui_bundle_checksum "$1")" != "$(cat "$stamp")" ]]
+}
+
+ui_bundle_record() {
+  ui_bundle_checksum "$1" >"$1/node_modules/.aberp-ui-bundle.sha256"
+}
+
 # Test seam: sourcing with ABERP_RUN_DESKTOP_LIB_ONLY=1 loads the pure helpers
 # above without building or launching anything. Used by
 # run/tests/run_desktop_stale_writer_reap_test.sh. (Same shape as
@@ -413,7 +440,7 @@ while [[ $# -gt 0 ]]; do
     --db)            db_path="$2"; shift 2 ;;
     --no-codesign)   codesign_enabled=0; shift ;;
     --help|-h)
-      sed -n '2,99p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,107p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     --)              shift; extra_args=("$@"); break ;;
@@ -449,10 +476,31 @@ if [[ ! -f "${DESKTOP_DIR}/tauri.conf.json" ]]; then
   echo "[fail] no tauri.conf.json at ${DESKTOP_DIR}" >&2
   exit 2
 fi
+
+# ---------- SPA dependencies + bundle ----------------------------------------
+# Same two steps as run_prod.sh. `npm install` also provides the tauri-CLI this
+# script launches. The bundle must be built BEFORE cargo, which embeds it; it is
+# skipped when nothing changed so an unchanged launch does not relink aberp-ui
+# (a relink can bring the keychain prompts back).
+readonly UI_DIR="${DESKTOP_DIR}/ui"
+echo "[ui] npm install"
+(cd "$UI_DIR" && npm install --silent --no-audit --no-fund) \
+  || { echo "[fail] npm install in ${UI_DIR} failed" >&2; exit 4; }
 if [[ ! -x "${DESKTOP_DIR}/${TAURI_CLI_REL}" ]]; then
-  echo "[fail] tauri-CLI not found at ${DESKTOP_DIR}/${TAURI_CLI_REL}" >&2
-  echo "       run \`cd ${DESKTOP_DIR}/ui && npm install\` first" >&2
+  echo "[fail] tauri-CLI still not found at ${DESKTOP_DIR}/${TAURI_CLI_REL} after npm install" >&2
   exit 2
+fi
+if ui_bundle_stale "$UI_DIR"; then
+  echo "[ui] screens changed — npm run build"
+  (cd "$UI_DIR" && npm run build) \
+    || { echo "[fail] npm run build in ${UI_DIR} failed" >&2; exit 4; }
+  if [[ ! -s "${UI_DIR}/dist/index.html" ]]; then
+    echo "[fail] SPA build did not produce ${UI_DIR}/dist/index.html" >&2
+    exit 4
+  fi
+  ui_bundle_record "$UI_DIR"
+else
+  echo "[ui] screens unchanged — using the existing build"
 fi
 
 # Warn (but don't abort) if a stale DuckDB lock looks present from a prior crash.
